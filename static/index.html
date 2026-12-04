@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nexus Cookie Checker</title>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --card: #181b24;
+      --border: #2a2f3d;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --accent: #7c3aed;
+      --accent-hover: #6d28d9;
+      --ok: #10b981;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+      min-height: 100vh;
+    }
+    .container {
+      max-width: 680px;
+      margin: 0 auto;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+    h1 {
+      font-size: 1.35rem;
+      margin-bottom: 6px;
+    }
+    p.sub {
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin-bottom: 14px;
+    }
+    label {
+      display: block;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    input, textarea {
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 12px;
+      font-size: 0.92rem;
+      margin-bottom: 12px;
+    }
+    textarea {
+      min-height: 140px;
+      resize: vertical;
+      font-family: monospace;
+    }
+    button {
+      width: 100%;
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      padding: 12px 16px;
+      font-size: 0.98rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: var(--accent-hover); }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .result-item {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-top: 10px;
+      background: var(--bg);
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      margin-right: 8px;
+    }
+    .badge.ok { background: rgba(16, 185, 129, 0.18); color: var(--ok); }
+    .badge.err { background: rgba(239, 68, 68, 0.18); color: var(--err); }
+    .detail {
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin-top: 6px;
+      word-break: break-word;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <h1>Nexus Cookie Checker</h1>
+      <p class="sub">Pega una o varias cookies (una por línea) y verifica su respuesta HTTP.</p>
+
+      <label for="targetUrl">URL de destino (opcional)</label>
+      <input
+        id="targetUrl"
+        type="text"
+        placeholder="https://httpbin.org/cookies"
+      />
+
+      <label for="cookiesInput">Cookies (una por línea)</label>
+      <textarea
+        id="cookiesInput"
+        placeholder="sessionid=abc123; csrftoken=xyz789"
+      ></textarea>
+
+      <button id="checkBtn" type="button" onclick="runCheck()">Verificar cookies</button>
+    </div>
+
+    <div class="card" id="resultsCard" style="display: none;">
+      <h2 style="font-size: 1.05rem;">Resultados</h2>
+      <div id="resultsList"></div>
+    </div>
+  </div>
+
+  <script>
+    if (window.Telegram && window.Telegram.WebApp) {
+      window.Telegram.WebApp.ready();
+      window.Telegram.WebApp.expand();
+    }
+
+    async function runCheck() {
+      const btn = document.getElementById("checkBtn");
+      const targetUrl = document.getElementById("targetUrl").value.trim();
+      const rawLines = document.getElementById("cookiesInput").value.split("\n");
+      const cookies = rawLines.map(l => l.trim()).filter(Boolean);
+
+      if (!cookies.length) {
+        alert("Pega al menos una cookie antes de verificar.");
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = "Verificando...";
+
+      try {
+        const res = await fetch("/api/check", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            cookies,
+            target_url: targetUrl || null
+          })
+        });
+        const data = await res.json();
+        const card = document.getElementById("resultsCard");
+        const list = document.getElementById("resultsList");
+        card.style.display = "block";
+        list.innerHTML = "";
+
+        if (!res.ok) {
+          list.innerHTML = `<div class="result-item"><span class="badge err">Error</span>${data.detail || "Fallo en la solicitud"}</div>`;
+          return;
+        }
+
+        for (const item of (data.results || [])) {
+          const div = document.createElement("div");
+          div.className = "result-item";
+          div.innerHTML = `
+            <span class="badge ${item.valid ? "ok" : "err"}">${item.valid ? "Válida" : "Inválida"}</span>
+            <strong>${item.name}</strong>
+            <div class="detail">${item.detail}</div>
+          `;
+          list.appendChild(div);
+        }
+      } catch (err) {
+        document.getElementById("resultsCard").style.display = "block";
+        document.getElementById("resultsList").innerHTML =
+          `<div class="result-item"><span class="badge err">Error</span>No se pudo conectar con el servidor.</div>`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Verificar cookies";
+      }
+    }
+  </script>
+</body>
+</html>
